@@ -91,31 +91,48 @@
         candidate.x + candidate.width <= width - margin &&
         candidate.y + candidate.height <= height - margin
       );
+      const clearOfCameras = (candidate, ownIndex) => items.every((other, index) => {
+        if (index === ownIndex) return true;
+        const radius = other.radius + gap;
+        return candidate.x + candidate.width <= other.anchorX - radius ||
+          other.anchorX + radius <= candidate.x ||
+          candidate.y + candidate.height <= other.anchorY - radius ||
+          other.anchorY + radius <= candidate.y;
+      });
 
-      return items.map((item) => {
+      return items.map((item, index) => {
         const candidates = [];
         const base = item.radius + 4;
         const rings = Math.max(6, items.length + 2);
+        const rightRoom = width - margin - item.anchorX - base;
+        const leftRoom = item.anchorX - base - margin;
+        const sideOrder = rightRoom >= leftRoom ? [1, -1] : [-1, 1];
+        candidates.push(...sideOrder.map((side) => ({
+          x: item.anchorX + side * base - (side < 0 ? item.width : 0),
+          y: item.anchorY - item.height / 2,
+        })));
         for (let ring = 0; ring < rings; ring += 1) {
-          const vertical = ring * (item.height + gap);
-          const sideShift = Math.ceil(ring / 2) * (item.height + gap) * (ring % 2 ? 1 : -1);
+          const shift = Math.ceil((ring + 1) / 2) * (item.height + gap) * (ring % 2 ? 1 : -1);
+          sideOrder.forEach((side) => candidates.push({
+            x: item.anchorX + side * base - (side < 0 ? item.width : 0),
+            y: item.anchorY - item.height / 2 + shift,
+          }));
+          const vertical = (ring + 1) * (item.height + gap);
           candidates.push(
             { x: item.anchorX - item.width / 2, y: item.anchorY + base + vertical },
             { x: item.anchorX - item.width / 2, y: item.anchorY - base - item.height - vertical },
-            { x: item.anchorX + base, y: item.anchorY - item.height / 2 + sideShift },
-            { x: item.anchorX - base - item.width, y: item.anchorY - item.height / 2 + sideShift },
           );
         }
 
         let position = candidates.find((candidate) => fits({ ...candidate, width: item.width, height: item.height }) &&
-          !overlaps({ ...candidate, width: item.width, height: item.height }));
+          !overlaps({ ...candidate, width: item.width, height: item.height }) && clearOfCameras({ ...candidate, width: item.width, height: item.height }, index));
         if (!position) {
           const stepX = Math.max(36, item.width + gap);
           const stepY = item.height + gap;
           for (let y = margin; !position && y + item.height <= height - margin; y += stepY) {
             for (let x = margin; x + item.width <= width - margin; x += stepX) {
               const candidate = { x, y, width: item.width, height: item.height };
-              if (!overlaps(candidate)) {
+              if (!overlaps(candidate) && clearOfCameras(candidate, index)) {
                 position = { x, y };
                 break;
               }
@@ -1136,6 +1153,34 @@
     elements.toggleLabelsButton.dataset.tooltip = action;
   }
 
+  function renderCameraLabelLeaders(layer, records, positions, radii, width, height) {
+    const svg = makeSvg("svg", {
+      class: "camera-label-leaders",
+      viewBox: `0 0 ${width} ${height}`,
+      width,
+      height,
+      "aria-hidden": "true",
+    });
+    records.forEach(({ anchorX, anchorY }, index) => {
+      const position = positions[index];
+      if (position.hidden) return;
+      const targetX = clamp(anchorX, position.x, position.x + position.width);
+      const targetY = clamp(anchorY, position.y, position.y + position.height);
+      const dx = targetX - anchorX;
+      const dy = targetY - anchorY;
+      const distance = Math.hypot(dx, dy);
+      const radius = radii[index];
+      if (distance <= radius) return;
+      svg.append(makeSvg("line", {
+        x1: anchorX + dx / distance * radius,
+        y1: anchorY + dy / distance * radius,
+        x2: targetX,
+        y2: targetY,
+      }));
+    });
+    layer.append(svg);
+  }
+
   function renderCameraLabels() {
     elements.cameraLabelsLayer.replaceChildren();
     elements.cameraLabelsLayer.hidden = !state.showLabels || !state.imageWidth;
@@ -1168,6 +1213,7 @@
       radius: Math.max(10, 14 * state.view.scale * state.elementScale),
     }));
     const positions = AppMath.placeLabels(items, width, height);
+    renderCameraLabelLeaders(elements.cameraLabelsLayer, records, positions, items.map((item) => item.radius), width, height);
     records.forEach(({ label }, index) => {
       const position = positions[index];
       label.hidden = position.hidden;
@@ -2062,13 +2108,15 @@
       layer.append(label);
       return { label, anchorX, anchorY };
     }).filter(Boolean);
-    const positions = AppMath.placeLabels(records.map(({ label, anchorX, anchorY }) => ({
+    const items = records.map(({ label, anchorX, anchorY }) => ({
       anchorX,
       anchorY,
       width: label.offsetWidth,
       height: label.offsetHeight,
       radius: Math.max(8, 14 * scale * state.elementScale),
-    })), width, height);
+    }));
+    const positions = AppMath.placeLabels(items, width, height);
+    renderCameraLabelLeaders(layer, records, positions, items.map((item) => item.radius), width, height);
     records.forEach(({ label }, index) => {
       const position = positions[index];
       label.hidden = position.hidden;

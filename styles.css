@@ -764,6 +764,8 @@ button, input, textarea { font: inherit; }
 .equipment-table input, .equipment-table textarea, .equipment-table select { width: 100%; min-width: 105px; padding: 8px; border: 1px solid #d6dbe4; border-radius: 6px; background: #fff; color: #172033; }
 .equipment-table textarea { min-width: 170px; resize: vertical; }
 .equipment-table input:focus, .equipment-table textarea:focus, .equipment-table select:focus { outline: 2px solid #2f68ff; outline-offset: -1px; }
+.equipment-table input:not(:placeholder-shown), .equipment-table select:has(option:checked:not([value=""])) { border: 2px solid #6b8fe8; background: #f5f8ff; }
+.equipment-table textarea:not(:placeholder-shown) { border: 2px solid #d6a800; background: #fff9df; }
 .equipment-table .button { white-space: nowrap; font-size: 12px; }
 .equipment-empty { padding: 40px 16px; text-align: center; color: #697386; }
 
@@ -1113,6 +1115,11 @@ button, input, textarea { font: inherit; }
   stroke: rgb(220 38 38 / 25%);
 }
 
+.camera-object[data-status="problem"] .camera-sector__fill {
+  fill: rgb(234 179 8 / 9%);
+  stroke: rgb(202 138 4 / 42%);
+}
+
 .camera-ui {
   position: absolute;
   z-index: 2;
@@ -1203,10 +1210,14 @@ button, input, textarea { font: inherit; }
 
 .camera-name-label {
   position: absolute;
+  z-index: 1;
   display: block;
   max-width: 140px;
-  padding: 1px 2px;
+  padding: 2px 4px;
   overflow: hidden;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 88%);
+  box-shadow: 0 1px 3px rgb(16 30 54 / 16%);
   color: #263247;
   font-size: 11px;
   font-weight: 600;
@@ -1222,6 +1233,16 @@ button, input, textarea { font: inherit; }
 }
 
 .camera-name-label.is-selected { color: var(--selection-color); }
+
+.camera-label-leaders {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.camera-label-leaders line { stroke: #475569; stroke-width: 1; stroke-opacity: 0.55; }
 
 .rotation-line {
   position: absolute;
