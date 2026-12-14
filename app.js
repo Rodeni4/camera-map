@@ -699,7 +699,7 @@
     elements.objectsLayer.style.setProperty("--element-scale", String(state.elementScale));
     elements.objectsLayer.style.setProperty("--tooltip-scale", String(1 / (scale * state.elementScale)));
     elements.zoomStatus.textContent = `Масштаб: ${Math.round(scale * 100)}%`;
-    renderCameraLabels();
+    renderMapLabels();
   }
 
   function fitMap() {
@@ -1146,7 +1146,7 @@
   }
 
   function syncObjectLabels() {
-    const action = state.showLabels ? "Скрыть названия камер" : "Показать названия камер";
+    const action = state.showLabels ? "Скрыть названия камер и узлов" : "Показать названия камер и узлов";
     elements.toggleLabelsButton.setAttribute("aria-pressed", String(state.showLabels));
     elements.toggleLabelsButton.title = action;
     elements.toggleLabelsButton.setAttribute("aria-label", action);
@@ -1181,7 +1181,14 @@
     layer.append(svg);
   }
 
-  function renderCameraLabels() {
+  function mapLabelObjects() {
+    return [
+      ...state.cameras.map((item) => ({ kind: "camera", item, name: item.name || "Камера без названия", radiusFactor: 14 })),
+      ...state.cabinets.map((item) => ({ kind: "cabinet", item, name: item.name || "Узел без названия", radiusFactor: 17 })),
+    ];
+  }
+
+  function renderMapLabels() {
     elements.cameraLabelsLayer.replaceChildren();
     elements.cameraLabelsLayer.hidden = !state.showLabels || !state.imageWidth;
     if (elements.cameraLabelsLayer.hidden) return;
@@ -1192,25 +1199,27 @@
     elements.cameraLabelsLayer.style.width = `${width}px`;
     elements.cameraLabelsLayer.style.height = `${height}px`;
     elements.cameraLabelsLayer.style.transform = `scale(${1 / state.view.scale}) translate(${-state.view.x}px, ${-state.view.y}px)`;
-    const records = state.cameras.map((camera) => {
-      const anchorX = state.view.x + camera.x * state.view.scale;
-      const anchorY = state.view.y + camera.y * state.view.scale;
+    const records = mapLabelObjects().map((entry) => {
+      const { item, kind } = entry;
+      const anchorX = state.view.x + item.x * state.view.scale;
+      const anchorY = state.view.y + item.y * state.view.scale;
       if (anchorX < -40 || anchorY < -40 || anchorX > width + 40 || anchorY > height + 40) return null;
       const label = document.createElement("span");
       label.className = "camera-name-label";
-      if (camera.id === state.selectedCameraId) label.classList.add("is-selected");
-      label.dataset.cameraLabelId = camera.id;
-      label.textContent = camera.name || "Камера без названия";
+      if ((kind === "camera" && item.id === state.selectedCameraId) || (kind === "cabinet" && item.id === state.selectedCabinetId)) label.classList.add("is-selected");
+      label.dataset.mapLabelKind = kind;
+      label.dataset.mapLabelId = item.id;
+      label.textContent = entry.name;
       elements.cameraLabelsLayer.append(label);
-      return { camera, label, anchorX, anchorY };
+      return { ...entry, label, anchorX, anchorY };
     }).filter(Boolean);
 
-    const items = records.map(({ label, anchorX, anchorY }) => ({
+    const items = records.map(({ label, anchorX, anchorY, kind, radiusFactor }) => ({
       anchorX,
       anchorY,
       width: label.offsetWidth,
       height: label.offsetHeight,
-      radius: Math.max(10, 14 * state.view.scale * state.elementScale),
+      radius: Math.max(kind === "camera" ? 10 : 12, radiusFactor * state.view.scale * state.elementScale),
     }));
     const positions = AppMath.placeLabels(items, width, height);
     renderCameraLabelLeaders(elements.cameraLabelsLayer, records, positions, items.map((item) => item.radius), width, height);
@@ -2093,27 +2102,28 @@
     state.cameras.forEach(appendCamera);
     state.mounts.forEach(appendMount);
     state.cabinets.forEach(appendCabinet);
-    renderCameraLabels();
+    renderMapLabels();
   }
 
   function renderPrintCameraLabels(layer, scale, offsetX, offsetY, width, height) {
     if (!state.showLabels) return;
-    const records = state.cameras.map((camera) => {
-      const anchorX = offsetX + camera.x * scale;
-      const anchorY = offsetY + camera.y * scale;
+    const records = mapLabelObjects().map((entry) => {
+      const { item, kind } = entry;
+      const anchorX = offsetX + item.x * scale;
+      const anchorY = offsetY + item.y * scale;
       if (anchorX < -40 || anchorY < -40 || anchorX > width + 40 || anchorY > height + 40) return null;
       const label = document.createElement("span");
       label.className = "camera-name-label";
-      label.textContent = camera.name || "Камера без названия";
+      label.textContent = entry.name;
       layer.append(label);
-      return { label, anchorX, anchorY };
+      return { ...entry, label, anchorX, anchorY };
     }).filter(Boolean);
-    const items = records.map(({ label, anchorX, anchorY }) => ({
+    const items = records.map(({ label, anchorX, anchorY, radiusFactor }) => ({
       anchorX,
       anchorY,
       width: label.offsetWidth,
       height: label.offsetHeight,
-      radius: Math.max(8, 14 * scale * state.elementScale),
+      radius: Math.max(8, radiusFactor * scale * state.elementScale),
     }));
     const positions = AppMath.placeLabels(items, width, height);
     renderCameraLabelLeaders(layer, records, positions, items.map((item) => item.radius), width, height);
